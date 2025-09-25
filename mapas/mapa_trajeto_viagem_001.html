@@ -1,0 +1,346 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Trajeto no Mapa Avançado - viagem_001</title>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+            integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+            crossorigin=""/>
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+        <style>
+            html, body {
+                height: 100%;
+                margin: 0;
+                padding: 0;
+                overflow: hidden;
+                font-family: Arial, sans-serif;
+            }
+            #mapid {
+                position: absolute;
+                top: 0;
+                left: 320px; /* Mapa à direita da sidebar */
+                width: calc(100% - 320px);
+                height: 100vh;
+            }
+            #sidebar {
+                position: absolute;
+                top: 0;
+                left: 0; /* Sidebar à esquerda */
+                width: 320px;
+                height: 100vh;
+                background-color: #f8f8f8;
+                padding: 15px;
+                box-shadow: 2px 0 8px rgba(0,0,0,0.1); /* Sombra para a direita */
+                overflow-y: auto;
+                z-index: 1000;
+                box-sizing: border-box;
+                display: flex; /* Usar flexbox para o conteúdo da sidebar */
+                flex-direction: column;
+            }
+            #sidebar h2 {
+                margin-top: 0;
+                color: #333;
+                font-size: 1.3em;
+                border-bottom: 1px solid #eee;
+                padding-bottom: 10px;
+                margin-bottom: 15px;
+                text-align: center;
+            }
+            #distanceTableContainer {
+                flex-grow: 1;
+                overflow-y: auto;
+            }
+            #distanceTable {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 0.85em;
+            }
+            #distanceTable th, #distanceTable td {
+                border: 1px solid #ddd;
+                padding: 8px;
+                text-align: left;
+            }
+            #distanceTable th {
+                background-color: #e9e9e9;
+                position: sticky;
+                top: 0;
+                z-index: 10;
+            }
+            #distanceTable tbody tr:nth-child(even) {
+                background-color: #f5f5f5;
+            }
+            #distanceTable tbody tr:hover {
+                background-color: #e0e0e0;
+            }
+            .highlighted-row {
+                background-color: #cceeff !important;
+                font-weight: bold;
+            }
+            .highlighted-polyline {
+                stroke-dasharray: 10 5;
+                color: red !important;
+                weight: 7 !important;
+                opacity: 1 !important;
+            }
+
+            /* Estilo para o marcador destacado */
+            .highlighted-marker img {
+                filter: brightness(1.5) saturate(2);
+                border: 2px solid white;
+                box-sizing: border-box;
+            }
+
+            #totalDistance {
+                font-weight: bold;
+                font-size: 1.1em;
+                margin-top: 20px;
+                display: block;
+                padding: 10px 0;
+                border-top: 1px solid #eee;
+                text-align: center;
+                background-color: #e0e0e0;
+                padding: 10px;
+                border-radius: 5px;
+            }
+            .point-link {
+                color: #007bff;
+                text-decoration: underline;
+                cursor: pointer;
+            }
+            .point-link:hover {
+                color: #0056b3;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="mapid"></div>
+        <div id="sidebar">
+            <h2>Distância entre Pontos - viagem_001</h2>
+            <div id="distanceTableContainer">
+                <table id="distanceTable">
+                    <thead>
+                        <tr>
+                            <th>Segmento</th>
+                            <th>Ponto Início</th>
+                            <th>Ponto Fim</th>
+                            <th>Distância (m)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        </tbody>
+                </table>
+            </div>
+            <p><span id="totalDistance"></span></p>
+        </div>
+
+        <script>
+            // originalGpsPoints agora contém [latitude, longitude, cor, proa]
+            var originalGpsPoints = [[-23.07093, -45.6591, "black", 24], [-23.071165, -45.658062, "blue", 186], [-23.071224, -45.658115, "blue", 248], [-23.07591, -45.672432, "blue", 214], [-23.077196, -45.673157, "blue", 198], [-23.092823, -45.678772, "blue", 246], [-23.094656, -45.68409, "blue", 196], [-23.094812, -45.68402, "blue", 126], [-23.096014, -45.682873, "blue", 78], [-23.09546, -45.6818, "blue", 146], [-23.09556, -45.68179, "blue", 206], [-23.099852, -45.687954, "blue", 232], [-23.114504, -45.7116, "blue", 276], [-23.114428, -45.711967, "blue", 244], [-23.115484, -45.71466, "blue", 290], [-23.115206, -45.715115, "blue", 320], [-23.110992, -45.719112, "blue", 6], [-23.109907, -45.718006, "blue", 62], [-23.109861, -45.718006, "blue", 60], [-23.109821, -45.717964, "purple", 60]];
+            var segmentDetails = [{"start_point": [-23.07093, -45.6591, "black", 24], "end_point": [-23.071165, -45.658062, "blue", 186], "distance_meters": 109.3, "route_coords": [[-23.071089, -45.659125], [-23.071221, -45.658131], [-23.071227, -45.658069]], "start_marker_index": 0, "end_marker_index": 1}, {"start_point": [-23.071165, -45.658062, "blue", 186], "end_point": [-23.071224, -45.658115, "blue", 248], "distance_meters": 4.7, "route_coords": [[-23.071227, -45.658069], [-23.071223, -45.658115]], "start_marker_index": 1, "end_marker_index": 2}, {"start_point": [-23.071224, -45.658115, "blue", 248], "end_point": [-23.07591, -45.672432, "blue", 214], "distance_meters": 1762.7, "route_coords": [[-23.071223, -45.658115], [-23.071221, -45.658131], [-23.071084, -45.659163], [-23.070956, -45.660001], [-23.070887, -45.660452], [-23.070709, -45.663479], [-23.070822, -45.668058], [-23.070875, -45.668415], [-23.070997, -45.668738], [-23.071101, -45.668871], [-23.071232, -45.669013], [-23.073275, -45.670178], [-23.074011, -45.670723], [-23.074563, -45.671132], [-23.075098, -45.671603], [-23.07558, -45.672124], [-23.075738, -45.672295], [-23.075916, -45.672422]], "start_marker_index": 2, "end_marker_index": 3}, {"start_point": [-23.07591, -45.672432, "blue", 214], "end_point": [-23.077196, -45.673157, "blue", 198], "distance_meters": 159.8, "route_coords": [[-23.075916, -45.672422], [-23.076202, -45.672627], [-23.077074, -45.673062], [-23.077209, -45.673099]], "start_marker_index": 3, "end_marker_index": 4}, {"start_point": [-23.077196, -45.673157, "blue", 198], "end_point": [-23.092823, -45.678772, "blue", 246], "distance_meters": 1890.9, "route_coords": [[-23.077209, -45.673099], [-23.077378, -45.673146], [-23.07865, -45.673401], [-23.0791, -45.673538], [-23.07941, -45.673633], [-23.080021, -45.673885], [-23.080737, -45.674247], [-23.0817, -45.674879], [-23.081927, -45.675123], [-23.082506, -45.675906], [-23.082634, -45.67603], [-23.082785, -45.67615], [-23.082874, -45.676202], [-23.082966, -45.676244], [-23.083119, -45.676312], [-23.083243, -45.676332], [-23.08339, -45.676346], [-23.083653, -45.676357], [-23.085456, -45.676406], [-23.086017, -45.676458], [-23.086279, -45.676543], [-23.086505, -45.676635], [-23.086937, -45.676888], [-23.087156, -45.67703], [-23.087398, -45.677175], [-23.08762, -45.677285], [-23.087834, -45.677368], [-23.088103, -45.677447], [-23.088309, -45.677497], [-23.08838, -45.677513], [-23.088725, -45.677558], [-23.088971, -45.677603], [-23.089666, -45.677689], [-23.090133, -45.677741], [-23.09183, -45.677961], [-23.092157, -45.67805], [-23.092349, -45.678147], [-23.092532, -45.678298], [-23.092713, -45.67849], [-23.092783, -45.678606], [-23.092837, -45.678713], [-23.092852, -45.678762]], "start_marker_index": 4, "end_marker_index": 5}, {"start_point": [-23.092823, -45.678772, "blue", 246], "end_point": [-23.094656, -45.68409, "blue", 196], "distance_meters": 591.4, "route_coords": [[-23.092852, -45.678762], [-23.092891, -45.678895], [-23.092941, -45.679147], [-23.092961, -45.679528], [-23.093022, -45.680157], [-23.09313, -45.680619], [-23.093273, -45.681014], [-23.093587, -45.681653], [-23.093992, -45.682353], [-23.094096, -45.68256], [-23.094148, -45.682673], [-23.094273, -45.683072], [-23.094305, -45.6832], [-23.09432, -45.683306], [-23.094333, -45.6834], [-23.094357, -45.683485], [-23.094348, -45.683518], [-23.094344, -45.68355], [-23.094346, -45.683587], [-23.09435, -45.683632], [-23.094357, -45.683672], [-23.094373, -45.683723], [-23.094394, -45.683785], [-23.094414, -45.683833], [-23.094444, -45.683887], [-23.094465, -45.683918], [-23.094482, -45.683938], [-23.094525, -45.683982], [-23.094556, -45.684004], [-23.094577, -45.684016], [-23.094603, -45.684026], [-23.094632, -45.684031], [-23.094652, -45.68403]], "start_marker_index": 5, "end_marker_index": 6}, {"start_point": [-23.094656, -45.68409, "blue", 196], "end_point": [-23.094812, -45.68402, "blue", 126], "distance_meters": 767.8, "route_coords": [[-23.094652, -45.68403], [-23.094673, -45.684028], [-23.094713, -45.68402], [-23.094746, -45.683996], [-23.094799, -45.683934], [-23.094821, -45.683885], [-23.094828, -45.683814], [-23.09483, -45.683757], [-23.094829, -45.683692], [-23.094818, -45.683634], [-23.094805, -45.68358], [-23.094781, -45.683524], [-23.094762, -45.683492], [-23.094713, -45.683417], [-23.09468, -45.683382], [-23.09465, -45.683357], [-23.094595, -45.683348], [-23.094557, -45.683343], [-23.094525, -45.683348], [-23.094489, -45.683357], [-23.094451, -45.683377], [-23.094418, -45.6834], [-23.094394, -45.683425], [-23.094372, -45.683452], [-23.094357, -45.683485], [-23.094348, -45.683518], [-23.094344, -45.68355], [-23.094346, -45.683587], [-23.09435, -45.683632], [-23.094357, -45.683672], [-23.094373, -45.683723], [-23.094394, -45.683785], [-23.094414, -45.683833], [-23.094444, -45.683887], [-23.094465, -45.683918], [-23.094482, -45.683938], [-23.094525, -45.683982], [-23.094573, -45.684094], [-23.09462, -45.684198], [-23.094687, -45.684375], [-23.094791, -45.684683], [-23.094817, -45.684816], [-23.094852, -45.685011], [-23.09499, -45.685744], [-23.095034, -45.686142], [-23.095067, -45.686445], [-23.095183, -45.686362], [-23.09532, -45.686328], [-23.095453, -45.686317], [-23.095416, -45.686157], [-23.095303, -45.686183], [-23.095172, -45.686184], [-23.095034, -45.686142], [-23.09499, -45.685744], [-23.094852, -45.685011], [-23.094817, -45.684816], [-23.094791, -45.684683], [-23.094795, -45.684324], [-23.094793, -45.684174], [-23.094796, -45.684087], [-23.094797, -45.68402]], "start_marker_index": 6, "end_marker_index": 7}, {"start_point": [-23.094812, -45.68402, "blue", 126], "end_point": [-23.096014, -45.682873, "blue", 78], "distance_meters": 182.6, "route_coords": [[-23.094797, -45.68402], [-23.094797, -45.683993], [-23.094799, -45.683934], [-23.094821, -45.683885], [-23.094992, -45.683713], [-23.095168, -45.68357], [-23.095339, -45.683406], [-23.096012, -45.68287]], "start_marker_index": 7, "end_marker_index": 8}, {"start_point": [-23.096014, -45.682873, "blue", 78], "end_point": [-23.09546, -45.6818, "blue", 146], "distance_meters": 151.1, "route_coords": [[-23.096012, -45.68287], [-23.096048, -45.682841], [-23.095386, -45.681948], [-23.095364, -45.681906], [-23.095355, -45.681864], [-23.095361, -45.681823], [-23.09538, -45.68178], [-23.095408, -45.681748], [-23.095446, -45.681734], [-23.095459, -45.681734]], "start_marker_index": 8, "end_marker_index": 9}, {"start_point": [-23.09546, -45.6818, "blue", 146], "end_point": [-23.09556, -45.68179, "blue", 206], "distance_meters": 16.1, "route_coords": [[-23.095459, -45.681734], [-23.095499, -45.681733], [-23.095578, -45.681739], [-23.095594, -45.681761]], "start_marker_index": 9, "end_marker_index": 10}, {"start_point": [-23.09556, -45.68179, "blue", 206], "end_point": [-23.099852, -45.687954, "blue", 232], "distance_meters": 790.7, "route_coords": [[-23.095594, -45.681761], [-23.09648, -45.682976], [-23.096854, -45.683491], [-23.09901, -45.6867], [-23.099813, -45.687898], [-23.099852, -45.687954]], "start_marker_index": 10, "end_marker_index": 11}, {"start_point": [-23.099852, -45.687954, "blue", 232], "end_point": [-23.114504, -45.7116, "blue", 276], "distance_meters": 2924.6, "route_coords": [[-23.099852, -45.687954], [-23.100017, -45.688194], [-23.10067, -45.689159], [-23.101278, -45.689996], [-23.101749, -45.690681], [-23.102005, -45.691041], [-23.102648, -45.692005], [-23.102934, -45.6924], [-23.103331, -45.693004], [-23.103871, -45.69376], [-23.104998, -45.695445], [-23.105487, -45.696141], [-23.106562, -45.697707], [-23.107103, -45.698507], [-23.108232, -45.700146], [-23.109072, -45.701371], [-23.109487, -45.702025], [-23.110076, -45.702966], [-23.110662, -45.703906], [-23.111305, -45.704985], [-23.111797, -45.705914], [-23.112102, -45.706528], [-23.112376, -45.707082], [-23.112908, -45.708148], [-23.113723, -45.709686], [-23.114369, -45.710966], [-23.114396, -45.711115], [-23.114413, -45.711188], [-23.114481, -45.711364], [-23.11449, -45.711412], [-23.114494, -45.711469], [-23.11449, -45.711547], [-23.114484, -45.711597]], "start_marker_index": 11, "end_marker_index": 12}, {"start_point": [-23.114504, -45.7116, "blue", 276], "end_point": [-23.114428, -45.711967, "blue", 244], "distance_meters": 43.1, "route_coords": [[-23.114484, -45.711597], [-23.114482, -45.71161], [-23.11443, -45.711776], [-23.11442, -45.711795], [-23.114406, -45.711808], [-23.114375, -45.711828], [-23.114443, -45.71196], [-23.114443, -45.71196]], "start_marker_index": 12, "end_marker_index": 13}, {"start_point": [-23.114428, -45.711967, "blue", 244], "end_point": [-23.115484, -45.71466, "blue", 290], "distance_meters": 310.8, "route_coords": [[-23.114443, -45.71196], [-23.114812, -45.712687], [-23.115567, -45.71414], [-23.115577, -45.71428], [-23.115562, -45.71438], [-23.115511, -45.714547], [-23.11548, -45.714607], [-23.115472, -45.714658]], "start_marker_index": 13, "end_marker_index": 14}, {"start_point": [-23.115484, -45.71466, "blue", 290], "end_point": [-23.115206, -45.715115, "blue", 320], "distance_meters": 56.5, "route_coords": [[-23.115472, -45.714658], [-23.115469, -45.714674], [-23.115427, -45.714822], [-23.115368, -45.714939], [-23.115269, -45.715032], [-23.115194, -45.715099]], "start_marker_index": 14, "end_marker_index": 15}, {"start_point": [-23.115206, -45.715115, "blue", 320], "end_point": [-23.110992, -45.719112, "blue", 6], "distance_meters": 640.8, "route_coords": [[-23.115194, -45.715099], [-23.112461, -45.717526], [-23.11233, -45.717676], [-23.112185, -45.717845], [-23.112091, -45.717951], [-23.111964, -45.718078], [-23.111797, -45.718231], [-23.111527, -45.718467], [-23.111329, -45.718663], [-23.111248, -45.718814], [-23.11105, -45.719177], [-23.111021, -45.719229], [-23.110952, -45.719158]], "start_marker_index": 15, "end_marker_index": 16}, {"start_point": [-23.110992, -45.719112, "blue", 6], "end_point": [-23.109907, -45.718006, "blue", 62], "distance_meters": 165.1, "route_coords": [[-23.110952, -45.719158], [-23.109873, -45.718046]], "start_marker_index": 16, "end_marker_index": 17}, {"start_point": [-23.109907, -45.718006, "blue", 62], "end_point": [-23.109861, -45.718006, "blue", 60], "distance_meters": 3.8, "route_coords": [[-23.109873, -45.718046], [-23.109848, -45.718021]], "start_marker_index": 17, "end_marker_index": 18}, {"start_point": [-23.109861, -45.718006, "blue", 60], "end_point": [-23.109821, -45.717964, "purple", 60], "distance_meters": 6.2, "route_coords": [[-23.109848, -45.718021], [-23.109808, -45.717979]], "start_marker_index": 18, "end_marker_index": 19}];
+
+            var map = L.map('mapid');
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
+            var markers = [];
+            var segmentPolylines = [];
+            var featureGroup = L.featureGroup(); // Usado para ajustar o zoom do mapa
+
+            // Cache para referências às linhas da tabela para acesso mais fácil
+            var tableRows = [];
+
+            originalGpsPoints.forEach(function(pointData, index) {
+                var lat = pointData[0];
+                var lon = pointData[1];
+                var color = pointData[2] || 'black'; // Cor padrão 'black' se não especificada
+                var heading = pointData[3] !== undefined ? pointData[3] : 0; // Proa padrão 0 se não especificada
+
+                // Garante que a proa seja um número inteiro para o nome do arquivo
+                var roundedHeading = Math.round(heading);
+                // Constrói o caminho da imagem dinamicamente
+                // ATENÇÃO: O caminho das imagens de seta deve ser relativo ao arquivo HTML gerado.
+                // Se o HTML estiver em 'mapas/', e as setas em 'arrows/', o caminho correto é '../arrows/'
+                var iconPath = '../arrows/' + color + '_arrow_' + roundedHeading + '.png';
+
+                // Define o ícone da seta usando a imagem específica
+                var customIcon = L.icon({
+                    iconUrl: iconPath,
+                    iconSize: [25, 25], // Tamanho padrão, ajuste conforme suas imagens
+                    iconAnchor: [12.5, 12.5],
+                    popupAnchor: [0, -10]
+                });
+
+                var marker = L.marker([lat, lon], {icon: customIcon}).addTo(map)
+                    .bindPopup('Ponto ' + (index + 1) +
+                               '<br>Lat: ' + lat.toFixed(4) +
+                               '<br>Lon: ' + lon.toFixed(4) +
+                               '<br>Cor: ' + color +
+                               '<br>Proa: ' + heading + '°');
+
+                // Adiciona o listener de clique ao marcador
+                marker.on('click', function() {
+                    highlightPoint(index); // Passa o índice do marcador clicado
+                });
+
+                markers.push(marker);
+                featureGroup.addLayer(marker); // Adiciona o marcador ao featureGroup para ajuste de zoom
+            });
+
+            var tableBody = document.querySelector('#distanceTable tbody');
+
+            segmentDetails.forEach(function(segment, index) {
+                // Apenas desenha a polyline se houver coordenadas de rota
+                if (segment.route_coords && segment.route_coords.length > 0) {
+                    var polyline = L.polyline(segment.route_coords, {color: 'blue', weight: 4, opacity: 0.7}).addTo(map);
+                    segmentPolylines.push(polyline);
+                    featureGroup.addLayer(polyline); // Adiciona a polyline ao featureGroup para ajuste de zoom
+
+                    // Adiciona o listener de clique à polilinha
+                    polyline.on('click', function() {
+                        highlightSegment(index); // Chama a função highlightSegment com o índice correto da polilinha
+                    });
+                }
+
+                var row = tableBody.insertRow(); // <-- CORREÇÃO AQUI!
+                // Adiciona atributos de dados às linhas para vinculá-las aos pontos de início/fim do segmento
+                row.setAttribute('data-segment-index', index);
+                row.setAttribute('data-start-point-index', segment.start_marker_index);
+                // Verifica se end_point_index existe antes de adicionar o atributo
+                if (segment.end_marker_index !== undefined) {
+                    row.setAttribute('data-end-point-index', segment.end_marker_index);
+                }
+                tableRows.push(row); // Armazena a referência da linha no array
+
+                var cellSegment = row.insertCell(0);
+                var cellStartLink = row.insertCell(1);
+                var cellEndLink = row.insertCell(2);
+                var cellDistance = row.insertCell(3);
+
+                cellSegment.textContent = 'Segmento ' + (index + 1);
+
+                var startLink = document.createElement('span');
+                startLink.className = 'point-link';
+                startLink.textContent = 'Ponto ' + (segment.start_marker_index + 1);
+                startLink.onclick = function() { highlightPoint(segment.start_marker_index); };
+                cellStartLink.appendChild(startLink);
+
+                var endLink = document.createElement('span');
+                endLink.className = 'point-link';
+                // Verifica se há um ponto final para exibir
+                if (segment.end_marker_index !== undefined) {
+                    endLink.textContent = 'Ponto ' + (segment.end_marker_index + 1);
+                } else {
+                    endLink.textContent = 'N/A'; // Ou outra indicação de que não há ponto final
+                    endLink.style.cursor = 'default';
+                    endLink.style.textDecoration = 'none';
+                    endLink.style.color = '#333';
+                }
+                endLink.onclick = function() {
+                    if (segment.end_marker_index !== undefined) {
+                        highlightPoint(segment.end_marker_index);
+                    }
+                };
+                cellEndLink.appendChild(endLink);
+
+                cellDistance.textContent = segment.distance_meters.toFixed(2);
+
+                row.addEventListener('click', function() {
+                    highlightSegment(index);
+                });
+            });
+
+            // Ajusta o zoom do mapa para incluir todos os marcadores e polylines
+            if (featureGroup.getLayers().length > 0) {
+                map.fitBounds(featureGroup.getBounds().pad(0.1));
+            } else if (originalGpsPoints.length > 0) {
+                map.setView([originalGpsPoints[0][0], originalGpsPoints[0][1]], 13);
+            } else {
+                map.setView([-25.429, -49.271], 13);
+            }
+
+            document.getElementById('totalDistance').textContent = 'Distância Total: ' + (10578.0 / 1000).toFixed(2) + ' km';
+
+            var currentHighlightedPolyline = null;
+            var currentHighlightedRow = null;
+            var currentHighlightedMarker = null;
+
+            // Função para remover todos os destaques
+            function resetHighlights() {
+                if (currentHighlightedPolyline) {
+                    currentHighlightedPolyline.setStyle({color: 'blue', weight: 4, opacity: 0.7, dashArray: ''});
+                    currentHighlightedPolyline = null;
+                }
+                tableRows.forEach(function(row) {
+                    row.classList.remove('highlighted-row');
+                });
+                currentHighlightedRow = null;
+
+                if (currentHighlightedMarker) {
+                    if (currentHighlightedMarker._icon) {
+                        currentHighlightedMarker._icon.classList.remove('highlighted-marker');
+                    }
+                    currentHighlightedMarker = null;
+                }
+            }
+
+            // Função para destacar um segmento (chamada ao clicar na tabela OU na polilinha)
+            function highlightSegment(index) {
+                resetHighlights();
+
+                var polyline = segmentPolylines[index];
+                if (polyline) {
+                    polyline.setStyle({color: 'red', weight: 7, opacity: 1, dashArray: '10 5'});
+                    currentHighlightedPolyline = polyline;
+                    map.fitBounds(polyline.getBounds().pad(0.2));
+                }
+
+                var clickedRow = tableRows[index];
+                if (clickedRow) {
+                    clickedRow.classList.add('highlighted-row');
+                    currentHighlightedRow = clickedRow;
+                    clickedRow.scrollIntoView({behavior: 'smooth', block: 'center'});
+                }
+            }
+
+            // Função para destacar um ponto (chamada ao clicar no marcador ou link na tabela)
+            function highlightPoint(markerIndex) {
+                resetHighlights();
+
+                var marker = markers[markerIndex];
+                if (marker && marker._icon) {
+                    marker._icon.classList.add('highlighted-marker');
+                }
+                currentHighlightedMarker = marker;
+
+                var firstHighlightedRow = null;
+                tableRows.forEach(function(row) {
+                    var startIdx = parseInt(row.getAttribute('data-start-point-index'));
+                    var endIdx = parseInt(row.getAttribute('data-end-point-index'));
+
+                    if (startIdx === markerIndex || endIdx === markerIndex) {
+                        row.classList.add('highlighted-row');
+                        if (!firstHighlightedRow) {
+                            firstHighlightedRow = row;
+                        }
+                    }
+                });
+
+                if (firstHighlightedRow) {
+                    firstHighlightedRow.scrollIntoView({behavior: 'smooth', block: 'center'});
+                }
+
+                if (marker) {
+                    map.setView(marker.getLatLng(), 15);
+                    marker.openPopup();
+                }
+            }
+        </script>
+    </body>
+    </html>
+    
